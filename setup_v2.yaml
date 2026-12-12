@@ -1,0 +1,98 @@
+# 交易設定 v2（ML4T 期末）——在跑任何 v2 實驗之前寫定並提交 git。
+# v2 只改「怎麼定義族群、怎麼從族群選股」；資料、可投資池、標籤、成本、回測引擎、walk-forward 協定、
+# holdout 封存全部沿用 setup.yaml（v1），下面沒寫到的項目一律以 v1 為準。
+# 動機：期中的「族群」是每檔股票各自的 10 檔同伴，沒有共用的族群，報告說不出哪個族群在動；
+#       老師建議先分群再選股，讓族群成為分析單位。
+setup_version: v2
+inherits: setup.yaml
+strategy: tw-cluster-extension
+created: "2026-12-13"
+author: ntutidslab
+
+hypothesis:
+  mechanism: >-
+    族群延伸：同一族群的股票受共同的消息與資金驅動，消息先反映在族群中的部分股票上；
+    族群整體走強時，族群內還沒跟上的股票之後會補漲。
+  prediction: 強勢族群裡的落後股，未來 20 日報酬高於弱勢族群裡的落後股（落後補漲只發生在、或主要發生在強勢族群）
+  alternative: 落後股不論族群強弱都會反彈 → 那是個股短期反轉，不是族群延伸
+  prior_evidence: >-
+    期中驗證期（v1）：同伴 20 日報酬的 IC 為負（族群動能不成立），只有 peer_gap20 為正，
+    且控制本股 ret20 後消失。v2 的檢驗設計就是為了分辨「族群延伸」與「個股反轉」。
+    期中 holdout（2024-11 ~ 2026-10）已執行過一次，研究者看過其結果。
+
+clustering:
+  update: 與 v1 同伴相同的錨點——資料第 120 列起每 20 個交易日重分一次；成員在下次重分前不變
+  input: 過去 120 日「個股日報酬 − 加權報酬指數日報酬」；當天可投資池內、120 日中至少 80% 有資料的股票
+  preprocess: 每檔股票的序列去平均、除以範數（使歐氏距離對應 1 − 相關係數）；缺值補 0
+  embedding: 對（股票 × 120 日）矩陣做 PCA，取前 10 個主成分分數，再把每檔股票的向量縮放成單位長度
+  method: K-means，k = 30，n_init = 10，random_state = 42（只用當天的橫斷面，不用未來資料）
+  membership_quality:
+    fit: 個股與「同群其他成員等權平均」在 120 日窗內的相關係數
+    no_cluster: fit < 0.20 的股票標為「無族群」，不參與族群選股（族群訊號仍可計算）
+    min_size: 有族群成員 < 5 檔的群當天不使用
+  industry_labels: 不進入分群與選股；只在事後用股票代碼前兩碼（上市時給定、不隨時間改變）與股票名稱描述各群組成
+
+cluster_signals:   # 每日以 t 日收盤前資訊計算；成員用最近一次重分的結果
+  clu_ret20: 同群有族群成員（排除本股）的 20 日報酬等權平均——族群動能
+  clu_ret60: 同上，60 日
+  clu_breadth20: 同群成員 20 日報酬為正的比例——族群廣度
+  gap20: clu_ret20 − 本股 ret20——落後程度（越大越落後）
+  in_clu_rank20: 本股 ret20 在同群內的百分位（0 = 最落後）
+  fit: 見上
+
+strategy_rule:      # 主版本 = 假說本身，非 ML
+  review: 每 20 個交易日（與 v1 相同；t 收盤決定，t+1 開盤成交）
+  stage1_clusters: 依 clu_ret20（群內等權平均，不排除任何人）排序，取前 5 群
+  stage2_stocks: >-
+    強勢族群內的有族群成員，排除 ret60 在可投資池後 10% 的股票（避免基本面出事的落後股），
+    依 gap20 由大到小；每群最多 5 檔，取 20 檔等權
+  score_encoding: >-
+    引擎沿用 v1（前 20 名進場、排名 > 60 出場）。分數 = 2 + gap20 排名（強勢族群內、群內前 5 名）、
+    1 + gap20 排名（強勢族群內其他成員）、gap20 排名 − 2（其他股票）、缺值（不在可投資池）
+  engine: v1 src/engine.py，Spec 預設值（n=20、exit 3 倍、EW、成本同 v1）
+
+evidence_layers:    # 證明族群性的四層檢驗；全部只在驗證期 2012-01-02 ~ 2024-10-31
+  L1_real_groups:
+    metrics: [群內平均相關 vs 群間平均相關, 相鄰兩次分群的 ARI（共同成員）, 群大小與無族群比例, 代碼前兩碼的產業純度（描述）]
+    pass: 群內平均相關 ≥ 2 × 群間平均相關，且相鄰分群 ARI 中位數 ≥ 0.30
+  L2_cluster_momentum:
+    test: 族群層級 IC——每日在各群之間，clu_ret20 與群成員未來 fwd20 等權平均的 Spearman 相關；Newey-West（lag 20）
+    reading: CI 下界 > 0 → 族群動能；CI 上界 < 0 → 族群反轉；其餘 → 無
+  L3_extension_vs_reversal:
+    cells: >-
+      每日：族群依 clu_ret20 分三等分（強／中／弱），群內依 in_clu_rank20 分三等分（落後／中／領先）；
+      報酬 = fwd20 減當日可投資池平均。A 強×落後、B 弱×落後、C 強×領先、D 弱×領先
+    primary: A − B 的每日序列，NW 95% CI 下界 > 0 → 族群延伸成立
+    secondary: [B 本身（落後股在弱勢族群是否也反彈 = 個股反轉）, (A − C) − (B − D)]
+    regression: >-
+      Fama-MacBeth：每日 rank(fwd20) ~ r_own + r_clu + r_own × r_clu（皆為置中排名 −0.5~0.5），
+      係數的每日序列取 NW 平均；族群延伸預測交互項 < 0（本股越落後、族群越強，補漲越多）
+  L4_placebo_and_ablation:
+    placebo: >-
+      隨機族群 200 次——每個重分日，在有族群成員之間打亂群標籤（群大小不變），其餘步驟不變；
+      對 L3 的 A − B 與規則策略淨 Sharpe 各得 200 個值。真族群需高於安慰劑分佈的第 95 百分位
+    ablation:
+      no_cluster_stage: 不先選族群，全市場依 −ret20 排序（同樣排除 ret60 後 10%）= 純個股反轉
+      v1_peer_gap: 全市場依 v1 的 peer_gap20 排序
+      v1_lgbm: 期中部署的 LightGBM（data/preds_val.parquet）
+    reading: 規則策略 − 純個股反轉 的淨 Sharpe 差 = 族群這一層的貢獻（描述性；同時看 4 個相位）
+
+ml_version:         # 對照：能否在規則之上加分
+  features: v1 部署特徵（04_deployed.json） + [clu_ret20, clu_ret60, clu_breadth20, gap20, in_clu_rank20, fit]（皆為每日橫斷面排名）
+  model: v1 的 LightGBM 設定與 walk-forward（25 folds、purge 21、巢狀 4 組格點）
+  selection: 與規則版相同的兩階段——只在前 5 強族群內、每群最多 5 檔，改用模型分數排序
+
+sensitivity:        # 全部記入帳本；不用來改主版本
+  k: [20, 50]
+  method: 網路社群偵測——v1 的 10 檔同伴連成無向圖，Louvain（resolution 1.0, seed 42）切群
+  note: 主版本（PCA + K-means, k=30）在看任何 v2 結果之前寫定；敏感度結果只報告，不回頭替換主版本
+
+ledger:
+  families: [v2 L1 groups, v2 L2 cluster momentum, v2 L3 extension, v2 L4 placebo, v2 strategy backtest, v2 ML, v2 sensitivity]
+  file: research_ledger.csv（與 v1 共用同一份帳本；DSR 的試驗數包含 v1 + v2）
+
+holdout:
+  status: 2024-11-01 ~ 2026-10-30 已在期中（v1）執行過一次
+  v2_policy: >-
+    v2 的任何模型在老師回覆前都不碰這段資料（程式一律 load(2024-10-31)）。
+    老師同意沿用 → 同一段只跑一次 v2 並在報告揭露；否則 → 以 2026-11 之後的新資料作為 v2 holdout。
