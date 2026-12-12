@@ -97,7 +97,7 @@ def main():
     rid = log_run2("23_backtest", {"spec": Spec().__dict__, "phases": PHASES}, t.Sharpe.to_dict(),
                    f"cluster-stage contribution (phase-avg Sharpe) = {contrib:.3f}", "descriptive")
     for k in S:
-        ledger2("v2 strategy backtest" if not k.startswith("rule_kmeans") or k == "rule_kmeans30" else "v2 sensitivity",
+        ledger2("v2 sensitivity" if k.startswith("rule_") and k != "rule_kmeans30" else "v2 strategy backtest",
                 k, rid, "selection rule", "net Sharpe (phase 0)", t.loc[k, "Sharpe"],
                 "main (pre-registered)" if k == "rule_kmeans30" else "comparison",
                 notes=f"phase-avg {t.loc[k, 'Sharpe（4 相位平均）']:.3f}; gross {t.loc[k, '毛 Sharpe']:.3f}")
