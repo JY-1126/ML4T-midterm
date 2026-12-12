@@ -77,3 +77,4 @@ wcwidth==0.9.4
 websockets==17.4
 wrapt==2.6.0.dev1
 yfinance==1.8.0
+networkx==3.7
