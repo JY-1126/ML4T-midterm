@@ -185,3 +185,19 @@ exploratory_trials:   # 看過驗證期結果之後才提出；每一個都在�
       任一格通過才另行事先登記事件驅動策略；全部不通過 = 龍頭發動訊號賺不到成本
     report: 每格平均每筆超額、95% CI、相對成本 t、事件日數、每年事件數、平均選股數；衰減曲線圖（含成本線）
     period: 驗證期 2012-01 ~ 2024-10，不碰 holdout
+  F_breakout_control:
+    added: "2026-12-13"
+    kind: 歸因對照（診斷），檢查 E2「買發動的族群龍頭」的超額是否來自族群，還是一般的帶量突破個股動能
+    breakout: 與 E_leader_breakout 完全相同（創 60 日新高、t 日報酬 ≥ 5%、量 ≥ 前 20 日均量 2 倍）
+    groups:
+      L_leader: 與 E2 相同的事件（族群龍頭發動、族群不在 cmean20 前 5 名）；應重現 E2 的數字
+      A_all: 可投資池內所有帶量突破的股票（不看族群）
+      N_nonleader: 帶量突破、但不屬於 L_leader 事件的股票
+      M_matched: N_nonleader 中 t−1 日 60 日報酬在可投資池前 20% 的股票（和龍頭一樣是近期強勢股）
+    timing_excess_cost: 同 D_short_decay／E（t+1 開盤進場；h = 1, 2, 3, 5, 10, 20；開盤漲停附近剔除；減池等權；成本 0.785%）
+    primary_test: >-
+      配對差 = 同一天 L_leader 平均超額 − N_nonleader 平均超額（只用兩組同一天都有股票的日子），Newey–West lag = h；
+      主要持有期 h = 10、20（E2 看起來最好的兩個）；
+      「族群龍頭有加分」= 至少一個主要持有期的配對差 t > 1.96（2 個檢定 Bonferroni，單邊 5%）
+    secondary: L_leader − M_matched 的配對差（是否只是近期強勢股）；A_all 與 N_nonleader 相對成本的 t 值；全部只作描述
+    period: 驗證期 2012-01 ~ 2024-10，不碰 holdout
