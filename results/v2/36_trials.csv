@@ -1,0 +1,5 @@
+﻿範圍,試驗數
+期中 tw-peer-diffusion（holdout 之前）,42
+期中之後 tw-cluster-extension（v2，全部在驗證期）,48
+合計 = 期末 DSR 的 N,90
+敏感度：再加期中之前的事前探索（約）,360
