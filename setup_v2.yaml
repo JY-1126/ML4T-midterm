@@ -271,3 +271,28 @@ beta_label:   # 2026-12-14 新增；期中診斷寫定的下一步（相對 beta
     adopt: primary 與 guardrails 都通過，才作為期末相對期中的改版模型；否則照實報告
   caveat: 只在驗證期；期中 holdout 已用過，不能宣稱樣本外較好（holdout 能否再用要等老師回覆）
   ledger: family = v2 beta label；lgbm_beta 一筆（ridge_beta 只描述，也記一筆）
+
+beta_target:   # 2026-12-14 新增；beta 調整標籤失敗後提出（落後 0050 來自投組因子曝險）。執行前寫定並提交
+  base_model: 期中部署的 LightGBM 驗證期預測（data/preds_val.parquet，model = lgbm），不重新訓練
+  beta: 同 beta_label（過去 120 日對 tri 的 OLS，Blume 調整 0.67 β + 0.33），只用 t 日以前資料
+  designs:
+    BT1_score_neutral:
+      kind: 選股層級
+      rule: >-
+        每日在可投資池內，把 LightGBM 分數的百分位排名對 β 的百分位排名做橫斷面 OLS，取殘差當新分數
+        （去掉分數裡和 beta 線性相關的部分），其餘照 v1 引擎選 20 檔、排名 > 60 出場
+    BT2_overlay_0050:
+      kind: 投組層級（核心 0050 + 衛星策略）
+      rule: >-
+        每 20 個交易日（與策略同一個檢視日）：β_s = 檢視日 LightGBM 分數前 20 檔的 β 平均（事前估計），
+        β_e = 0050 過去 120 日對 tri 的 β；0050 權重 w = clip((1 − β_s) / (β_e − β_s), 0, 1)，
+        其餘 1 − w 放策略；區塊內權重固定；每次調整收 0.6% × |Δw| 的轉換成本（0050 單邊約 0.2% + 策略半趟約 0.39%）；不使用槓桿
+  evaluation: >-
+    淨 Sharpe（相位 0 與 4 相位平均）、年化、波動、最大回撤、投組 beta、相對 0050 的追蹤誤差；
+    BT1 另報 IC（對 fwd20）；BT2 另報 0050 平均權重
+  judgement:
+    primary: 與 beta_label 相同：權值股領漲的多頭月，月超額（設計 − 期中 LightGBM）平均 > 0，NW 單邊 t > 1.645
+    guardrails: 4 相位平均淨 Sharpe 不低於期中 LightGBM 超過 0.10；BT1 另需 IC（對 fwd20）95% CI 下限 > 0
+    adopt: primary 與 guardrails 都通過才算改善；兩個設計各自判定、不事後挑選
+  caveat: 只在驗證期；期中 holdout 已用過
+  ledger: family = v2 beta target；BT1、BT2 各一筆
