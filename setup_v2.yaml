@@ -241,3 +241,33 @@ model_comparison:   # 2026-12-14 新增；老師建議試其他模型。看過 v
       各模型分數兩兩的每日 Spearman 相關平均
     caveat: 只在驗證期；IC 沒有顯著提升時，回撤或波動較小只能寫成「較穩」，不作為新的部署模型
     ledger: family = v2 model comparison；主設定與敏感度各一筆
+
+beta_label:   # 2026-12-14 新增；期中診斷寫定的下一步（相對 beta 的超額報酬標籤）。執行前寫定並提交
+  motivation: >-
+    期中 holdout 失敗的診斷：模型主要在挑低波動／低 beta 股（與 −vol60 相關 0.67），
+    在權值股、高波動股領漲的大多頭必然落後 0050。原始標籤 fwd20 的橫斷面排名裡，
+    「beta × 大盤報酬」佔很大一部分，模型因此學到「空頭、盤整時低 beta 排前面」
+  beta: >-
+    每檔股票以 t 日（含）以前 120 個交易日的日報酬對加權報酬指數（tri）日報酬做 OLS（至少 80 日），
+    再做 Blume 調整 β_adj = 0.67 β + 0.33
+  market_forward: mkt20 = tri[t+20] / tri[t] − 1（tri 只有收盤價；與 fwd20 的開盤到開盤視窗相差約半天）
+  label: >-
+    ex20 = fwd20 − β_adj × mkt20；訓練目標 y_beta = ex20 的每日橫斷面百分位排名（取代原本的 fwd20 排名）；
+    β 缺值的列不進訓練
+  model: >-
+    期中 16 個特徵、期中 walk-forward（驗證期 25 folds）與 LightGBM 格點完全不變，只換標籤；
+    內部驗證選參數改用對 ex20 的每日 IC（與新目標一致）。Ridge 會一起訓練，只作描述
+  evaluation:
+    ic: 對 ex20 與對原始 fwd20 的每日 IC（NW lag 20），與期中 LightGBM 比較
+    backtest: v1 引擎與 Spec 預設值；淨／毛 Sharpe、4 相位平均、年化、波動、最大回撤、年換手；投組對 tri 的日報酬 beta
+    regime: >-
+      「權值股領漲的多頭月」= 上月底 tri 在 200 日均線之上、且當月 0050 報酬 > 可投資池等權報酬（事後分類，只用於評估）；
+      比較新舊模型在這些月份的月報酬減 0050 月報酬
+  judgement:
+    primary: >-
+      在權值股領漲的多頭月，月超額（新 − 期中 LightGBM）平均 > 0，NW 單邊 t > 1.645
+      （＝新模型在期中失敗的市況中落後 0050 較少）
+    guardrails: 新模型對原始 fwd20 的 IC 95% CI 下限 > 0；4 相位平均淨 Sharpe 不低於期中 LightGBM 超過 0.10
+    adopt: primary 與 guardrails 都通過，才作為期末相對期中的改版模型；否則照實報告
+  caveat: 只在驗證期；期中 holdout 已用過，不能宣稱樣本外較好（holdout 能否再用要等老師回覆）
+  ledger: family = v2 beta label；lgbm_beta 一筆（ridge_beta 只描述，也記一筆）
