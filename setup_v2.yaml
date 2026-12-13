@@ -229,3 +229,15 @@ model_comparison:   # 2026-12-14 新增；老師建議試其他模型。看過 v
     mostly_lowvol: lowvol 的 4 相位平均淨 Sharpe ≥ 0.8 × lgbm 的 4 相位平均淨 Sharpe
   caveat: 只在驗證期比較；期中 holdout 已用過，任何模型在驗證期較好都不能宣稱樣本外較好
   ledger: family = v2 model comparison；rf、mlp、lowvol 各記一筆
+  ensemble_trials:   # 2026-12-14 新增；看過上面模型比較結果之後才提出，執行前寫定並提交
+    members_main: [lgbm, rf, mlp]           # 主設定：IC 最強、彼此沒有顯著差異的三個
+    members_sensitivity: [lgbm, rf, mlp, ridge]
+    excluded: rule（IC 為負）、lowvol（單一特徵，已在其他模型內）
+    combine: 每日在預測橫斷面內把各模型分數 z 標準化後等權平均（同期中 ensemble 的做法）；不調權重
+    inputs: lgbm、ridge 讀 data/preds_val.parquet；rf、mlp 讀 results/cache/v2/32_preds.parquet（不重新訓練）
+    judgement: 集成「比 LightGBM 好」= ΔIC（集成 − lgbm）NW 95% CI 下限 > 0（同期中 selection_rule）
+    report: >-
+      IC、ΔIC；回測淨／毛 Sharpe、4 相位平均與範圍、年化、波動、最大回撤、年換手；
+      各模型分數兩兩的每日 Spearman 相關平均
+    caveat: 只在驗證期；IC 沒有顯著提升時，回撤或波動較小只能寫成「較穩」，不作為新的部署模型
+    ledger: family = v2 model comparison；主設定與敏感度各一筆
