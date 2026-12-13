@@ -117,3 +117,23 @@ exploratory_trials:   # 看過驗證期結果之後才提出；每一個都在�
     score_encoding: 同 A 版，只把族群排序變數由 cmean20 換成 cmean120
     engine: v1 引擎，Spec(review=60)，其餘預設；4 個相位 = 0、15、30、45 天（涵蓋整個 60 日週期）
     report: 淨／毛 Sharpe、4 相位平均、年換手，與 A 版、主版本、0050 比較（描述性，不作為部署依據）
+  C_lgbm_cluster_cap:
+    added: "2026-12-13"
+    motivation: >-
+      A／B 版顯示族群動能沒有選股能力，但 L1 顯示族群共同波動很強；
+      改測族群作為「風險分散」而非選股：期中 LightGBM 選股，限制同一族群的持股數，看能否降低波動與回撤而不犧牲報酬
+    rule: >-
+      分數 = 期中部署 LightGBM 的驗證期預測（data/preds_val.parquet，model = lgbm，不重新訓練）；
+      族群定義同主版本（kmeans30，每 20 日重新分群；有族群成員 = fit ≥ 0.20 且群大小 ≥ 5）；
+      每日在可投資池內，依 LightGBM 分數算每檔在自己族群內的名次，名次 ≤ cap 的股票分數 + 2，名次 > cap 的分數 − 2；
+      非族群成員（fit 不足或群太小）不受限，一律 + 2；引擎照常取前 20、排名 > 60 出場，
+      因此每次調整時同一族群最多持有 cap 檔
+    cap: 3            # 主設定
+    sensitivity_caps: [2, 5]   # 一併執行、一併記帳，只作描述
+    engine: v1 引擎與 Spec 預設值（每 20 日調整）；4 個相位 0、5、10、15
+    compare: 期中 LightGBM（不限族群，即 v1_lgbm）、0050、可投資池等權
+    report: >-
+      淨／毛 Sharpe、4 相位平均、年波動、最大回撤、年換手、每次調整時「單一族群最多持有幾檔」的平均
+    judgement: >-
+      事先定義「族群分散有用」= cap 3 的 4 相位平均淨 Sharpe 不低於 v1_lgbm 超過 0.05，且年波動與最大回撤都低於 v1_lgbm；
+      只在驗證期判斷，不碰 holdout，不作為部署依據（holdout 能否再用要等老師回覆）
