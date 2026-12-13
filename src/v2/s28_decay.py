@@ -2,7 +2,7 @@
 
 族群訊號在短持有期（1～20 天）的成本前超額報酬衰減曲線，和一趟來回成本 0.785% 比較。
 t 日收盤算訊號，t+1 開盤進場，t+1+h 開盤出場；超額 = 減去同期間可投資池等權平均。
-驗證期 2012-01 ~ 2024-10，不讀 holdout。用法：python -m src.v2.s28_decay
+驗證期 2012-01 ~ 2024-10，不讀 holdout。用法：python -m src.v2.s28_decay [--figure-only]
 """
 import warnings
 
@@ -29,7 +29,7 @@ COST = 2 * 0.001425 + 2 * 0.0010 + 0.0030   # 0.785%
 T_PASS = 2.87                               # 24 格 Bonferroni，單邊 5%
 N_TOP, PER = 5, 4
 NAMES = {"S1_cluster_mom1": "S1 族群昨日動能（前 5 群全買）",
-         "S2_limitup_spill": "S2 漲停外溢（同群 ≥2 檔漲停 → 買沒漲停的）",
+         "S2_limitup_spill": "S2 漲停外溢（同群 2 檔以上漲停 → 買沒漲停的）",
          "S3_big_lead_small": "S3 大股領先小股（大股強的群 → 買小的一半）",
          "S4_laggard5": "S4 5 日落後補漲（前 5 群 × 落後 4 檔）"}
 
@@ -91,6 +91,22 @@ def selections(d, S, t, R1, R5, lim):
     return out
 
 
+def figure(tbl: pd.DataFrame):
+    """衰減曲線圖（只讀結果表；--figure-only 可從 28_decay.csv 重畫，不重跑、不記帳）。"""
+    fig, ax = plt.subplots(figsize=(8, 4.2))
+    for k in NAMES:
+        g = tbl[tbl.代號 == k]
+        ax.errorbar(g.持有天數 + 0.08 * list(NAMES).index(k), g["每筆超額(%)"],
+                    yerr=[g["每筆超額(%)"] - g["95% CI 下限(%)"], g["95% CI 上限(%)"] - g["每筆超額(%)"]],
+                    marker="o", ms=4, capsize=2, lw=1.2, label=NAMES[k])
+    ax.axhline(100 * COST, color="red", ls="--", lw=1, label=f"一趟來回成本 {100 * COST:.3f}%")
+    ax.axhline(0, color="grey", lw=0.6)
+    ax.set_xscale("log"); ax.set_xticks(HS); ax.set_xticklabels(HS)
+    ax.set_xlabel("持有天數（t+1 開盤進場）"); ax.set_ylabel("每筆成本前超額（%）")
+    ax.set_title("族群訊號的衰減曲線（驗證期 2012-01 ~ 2024-10）", fontsize=10); ax.legend(fontsize=7)
+    fig.tight_layout(); fig.savefig(FIG2 / "28_decay.png", dpi=150); plt.close(fig)
+
+
 def main():
     d = load(VAL_END)
     S = signals(d, get_clusters(d, "kmeans30"))
@@ -141,18 +157,7 @@ def main():
     tbl = pd.DataFrame(rows)
     save2(tbl, "28_decay")
 
-    fig, ax = plt.subplots(figsize=(8, 4.2))
-    for k in NAMES:
-        g = tbl[tbl.代號 == k]
-        ax.errorbar(g.持有天數 + 0.08 * list(NAMES).index(k), g["每筆超額(%)"],
-                    yerr=[g["每筆超額(%)"] - g["95% CI 下限(%)"], g["95% CI 上限(%)"] - g["每筆超額(%)"]],
-                    marker="o", ms=4, capsize=2, lw=1.2, label=NAMES[k])
-    ax.axhline(100 * COST, color="red", ls="--", lw=1, label=f"一趟來回成本 {100 * COST:.3f}%")
-    ax.axhline(0, color="grey", lw=0.6)
-    ax.set_xscale("log"); ax.set_xticks(HS); ax.set_xticklabels(HS)
-    ax.set_xlabel("持有天數（t+1 開盤進場）"); ax.set_ylabel("每筆成本前超額（%）")
-    ax.set_title("族群訊號的衰減曲線（驗證期 2012-01 ~ 2024-10）", fontsize=10); ax.legend(fontsize=7)
-    fig.tight_layout(); fig.savefig(FIG2 / "28_decay.png", dpi=150); plt.close(fig)
+    figure(tbl)
 
     passed = tbl[tbl.通過]
     verdict = "PASS: " + ", ".join(f"{r.代號}@{r.持有天數}" for r in passed.itertuples()) if len(passed) else "FAIL（24 格全部未通過）"
@@ -170,4 +175,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    from src.v2.common import OUT2
+    if "--figure-only" in sys.argv:
+        figure(pd.read_csv(OUT2 / "28_decay.csv"))
+    else:
+        main()
