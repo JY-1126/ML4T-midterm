@@ -1,4 +1,4 @@
-# 台股族群擴散 × 個股時間序列（ML4T 期中）
+# 台股族群擴散 × 個股時間序列（ML4T 期中＋期末）
 
 一次完整的 ML4T 工作流程：機制 → 交易設定 v1 → 時間點正確的資料 → 標籤與特徵 triage → 模型階梯 →
 事件驅動回測（成本、投組、風險）→ 只執行一次的 holdout → 診斷與下一步。
@@ -12,6 +12,9 @@
 | 執行紀錄（git commit、資料快照、設定、評估區間、指標、決策） | [`run_log.csv`](run_log.csv) |
 | Holdout 封存紀錄 | [`results/HOLDOUT_TOUCHED.json`](results/HOLDOUT_TOUCHED.json) |
 | 各階段 notebook | [`notebooks/01_setup … 07_results`](notebooks/) |
+| 期末：交易設定 v2（先分群再選股；每項嘗試都在執行前登記） | [`setup_v2.yaml`](setup_v2.yaml) |
+| 期末：結果摘要（11 項嘗試） | [`results/v2/00_summary.md`](results/v2/00_summary.md) |
+| 期末：總表（驗證／holdout／基準，DSR 用全部 90 個試驗） | [`results/v2/36_headline.md`](results/v2/36_headline.md) |
 
 ## 切分
 
@@ -41,6 +44,21 @@ python -m venv .venv
   新下載的資料可能和快照不同（yfinance 會回溯修正還原價、FinMind 名單會更新），數字因此可能小幅改變。
 - holdout 已封存：`run_all.py --holdout` 會以「reproduction run」為理由重跑，並附加在封存紀錄，不改任何設定。
 
+## 期末（setup v2）
+
+期中之後的所有嘗試都只用驗證期（程式只讀到 2024-10-31），**沒有任何新模型碰過 holdout**；
+期末總表的 holdout 數字來自期中唯一一次 holdout 執行，只把 Deflated Sharpe 的試驗數換成全部試驗。
+
+```bash
+.venv/Scripts/python run_v2.py              # s21 … s36 全部階段（約數小時；s32 模型比較最久）
+.venv/Scripts/python run_v2.py s36_final    # 只重建期末總表 results/v2/36_headline.md（幾秒，需要期中的快取）
+```
+
+- `s36_final` 讀 `results/cache/05_val_backtest.pkl`、`07_ho_backtest.pkl`（由 `run_all.py --holdout` 產生）與 `results/v2/` 的結果表，
+  不訓練模型、不讀 holdout 價格、不寫研究帳本。
+- 重跑 v2 階段會在帳本附加重複列，DSR 的 N 會跟著變大；報告數字以第一次正式執行為準（run_id 記在 `run_log.csv`）。
+- 除錯請加 `V2_DRY=1`：紀錄寫到 `results/cache/v2/`，不進正式帳本。
+
 ## Repo 結構
 
 ```
@@ -57,7 +75,8 @@ src/
   models.py             rule / Ridge / LightGBM / 集成、walk-forward、conformal
   engine.py             事件驅動回測
   s01_setup.py … s07_holdout.py   各階段（對應 notebooks/01 … 07）
-results/                表格（csv / md）與 figures/
+  v2/                   期末：s21–s25 族群四層檢驗、s26–s30 探索與診斷、s32–s35 模型／集成／beta、s36 期末總表
+results/                表格（csv / md）與 figures/；results/v2/ 期末表格與 figures/
 data/raw/               原始資料快照（進 git）；加工檔（prices.parquet 等，> 100 MB）由 s02 重建、不進 git
 ```
 
