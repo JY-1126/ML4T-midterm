@@ -201,3 +201,31 @@ exploratory_trials:   # 看過驗證期結果之後才提出；每一個都在�
       「族群龍頭有加分」= 至少一個主要持有期的配對差 t > 1.96（2 個檢定 Bonferroni，單邊 5%）
     secondary: L_leader − M_matched 的配對差（是否只是近期強勢股）；A_all 與 N_nonleader 相對成本的 t 值；全部只作描述
     period: 驗證期 2012-01 ~ 2024-10，不碰 holdout
+
+model_comparison:   # 2026-12-14 新增；老師建議試其他模型。看過 v1／v2 驗證期結果之後才提出，執行前寫定並提交
+  question: >-
+    (1) 用期中同一組特徵，其他模型能否比 LightGBM 好；
+    (2) 期中模型的報酬有多少只是低波動因子（期中 SHAP 第一名是 vol60，方向為負）
+  features: 期中部署的 16 個特徵（results/04_deployed.json），不加族群特徵
+  label_protocol: 與期中完全相同（y、walk-forward 驗證期 25 folds、擴張視窗、purge 21 日、每 5 日取一列、訓練最後 126 日當內部驗證）
+  preprocessing: 期中 Prep（訓練 fold 內 winsorize 1%/99%、補中位數、標準化），新模型一律使用
+  new_models:
+    rf:
+      model: sklearn RandomForestRegressor(n_estimators=300, max_samples=0.2, max_features=0.5, random_state=42)
+      grid: {max_depth: [6, 10], min_samples_leaf: [500, 2000]}
+      selection: 內部驗證每日 IC 最高者，再用整段訓練資料重配
+    mlp:
+      model: sklearn MLPRegressor(batch_size=4096, max_iter=50, early_stopping=True, n_iter_no_change=5, random_state=42)
+      grid: {hidden_layer_sizes: [[32, 16], [64, 32]], alpha: [1.0e-4, 1.0e-2]}
+      selection: 同上
+    lowvol:
+      model: 不訓練；score = −vol60（單一低波動因子）
+  references: 期中已有、不重新訓練：rule、ridge、lgbm、ensemble（data/preds_val.parquet）
+  metrics: >-
+    每日 Spearman IC（NW lag 20）、與 lgbm 的成對 ΔIC；回測同 v1 引擎（淨／毛 Sharpe、4 相位平均、年化、波動、最大回撤、年換手）；
+    lgbm 分數與 −vol60 的每日 Spearman 相關平均
+  judgement:
+    better_than_lgbm: 新模型 ΔIC（模型 − lgbm）的 95% CI 下限 > 0
+    mostly_lowvol: lowvol 的 4 相位平均淨 Sharpe ≥ 0.8 × lgbm 的 4 相位平均淨 Sharpe
+  caveat: 只在驗證期比較；期中 holdout 已用過，任何模型在驗證期較好都不能宣稱樣本外較好
+  ledger: family = v2 model comparison；rf、mlp、lowvol 各記一筆
