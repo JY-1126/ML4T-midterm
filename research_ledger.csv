@@ -70,3 +70,4 @@ tw-cluster-extension,v2 ML,v2_lgbm_market,v2_25_ml-20261213044424607,2026-12-13 
 tw-cluster-extension,v2 ML,v2_lgbm_2stage,v2_25_ml-20261213044424607,2026-12-13 04:44:24,selection rule,2012-01-02~2024-10-31,net Sharpe (phase 0),0.556452,comparison,,phase-avg 0.601
 tw-cluster-extension,v2 ML,v1_lgbm,v2_25_ml-20261213044424607,2026-12-13 04:44:24,selection rule,2012-01-02~2024-10-31,net Sharpe (phase 0),1.188637,comparison,,phase-avg 1.205
 tw-cluster-extension,v2 exploratory,A_cluster_momentum,v2_26_explore-20261213180046994,2026-12-13 18:00:47,selection rule (post-hoc),2012-01-02~2024-10-31,net Sharpe (phase 0),0.105733,exploratory,,phase-avg 0.154; gross 0.426; turnover 20.9
+tw-cluster-extension,v2 exploratory,B_long_cluster_momentum,v2_26_explore-20261213191703987,2026-12-13 19:17:04,selection rule (post-hoc),2012-01-02~2024-10-31,net Sharpe (phase 0),0.43201,exploratory,,phase-avg 0.415; gross 0.510; turnover 5.8
