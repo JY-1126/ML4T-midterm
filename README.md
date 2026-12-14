@@ -5,7 +5,7 @@
 
 | 繳交物 | 位置 |
 |---|---|
-| Proposal（PDF）與簡報 | 另外繳交，不放在 repo |
+| Proposal、期中與期末報告（PDF）、簡報 | 另外繳交，不放在 repo |
 | 原始資料快照（2026-11-07 下載） | [`data/raw/`](data/raw/)（見 [`data/README.md`](data/README.md)） |
 | 交易設定與協定（Week 1 提交，看資料之前） | [`setup.yaml`](setup.yaml) |
 | 研究帳本（Strategy → Trial family → Trial → Run） | [`research_ledger.csv`](research_ledger.csv) |
@@ -27,37 +27,44 @@
 開發階段的程式只讀得到 2024-10-31 以前的價格（`src/panel.py` 的 `load(end)`）；
 `src/s07_holdout.py` 先寫入封存紀錄才讀 holdout，之後重跑必須寫理由（`--rerun-reason`）。
 
-## 重現（從 repo 根目錄）
+## 從 repo 根目錄重建資料與總表
 
-原始資料已放在 `data/raw/`（報告所用的同一份快照，2026-11-07 下載），**不需要重新下載**：
+以下指令都在 repo 根目錄執行（Windows；macOS／Linux 把 `.venv/Scripts/python` 換成 `.venv/bin/python`）。
+原始資料快照已放在 `data/raw/`（報告所用的同一份，2026-11-07 下載，約 190 MB），**不需要重新下載**。
 
 ```bash
+# 0. 環境（Python 3.14；精確版本見 requirements-lock.txt）
 python -m venv .venv
-.venv/Scripts/python -m pip install -r requirements.txt     # 精確版本見 requirements-lock.txt（Python 3.14）
-.venv/Scripts/python run_all.py --holdout                   # data/raw → s02 → s01 → s03 … s07 → s08（約 1 小時）
-.venv/Scripts/python make_notebooks.py                      # 重新執行 notebooks
+.venv/Scripts/python -m pip install -r requirements.txt
+
+# 1. 重建資料與期中全部結果：data/raw → data/prices.parquet、bench.parquet、panel_dev.parquet → 特徵、模型、回測、風險
+#    加 --holdout 才會產生總表需要的 holdout 回測（約 1 小時）
+.venv/Scripts/python run_all.py --holdout
+
+# 2. 重建期末總表 results/v2/36_headline.md（驗證／holdout／基準；DSR 用帳本全部 90 個試驗；幾秒）
+.venv/Scripts/python run_v2.py s36_final
+
+# （選用）重跑期末全部 v2 實驗 s21 … s36（只讀到 2024-10-31；約數小時）
+.venv/Scripts/python run_v2.py
 ```
 
-- 只想看結果：`results/` 的表格與圖、`notebooks/07_results.ipynb` 都已附上執行結果，不必重跑。
-- 用 repo 內的原始資料重跑，總表數字應與報告相同（LightGBM 固定 `random_state = 42`）。
-- 想從頭重新下載：`run_all.py --fetch --holdout`（yfinance 約 10 分鐘；FinMind 免費額度約每小時 300 次，下市股約需 2 小時）。
-  新下載的資料可能和快照不同（yfinance 會回溯修正還原價、FinMind 名單會更新），數字因此可能小幅改變。
-- holdout 已封存：`run_all.py --holdout` 會以「reproduction run」為理由重跑，並附加在封存紀錄，不改任何設定。
+| 步驟 | 產生 | 說明 |
+|---|---|---|
+| 1 | `data/prices.parquet` 等加工資料、`results/` 期中表格與圖、`results/cache/05_val_backtest.pkl`、`07_ho_backtest.pkl` | 加工資料超過 GitHub 單檔上限，所以不進 git，由這一步重建（細節見 [`data/README.md`](data/README.md)） |
+| 2 | `results/v2/36_headline.csv／.md`、`36_inference`、`36_trials`、`36_changes` | 讀步驟 1 的回測快取與 `results/v2/` 已提交的結果表；不訓練模型、不讀 holdout 價格、不寫研究帳本 |
 
-## 期末（setup v2）
-
-期中之後的所有嘗試都只用驗證期（程式只讀到 2024-10-31），**沒有任何新模型碰過 holdout**；
-期末總表的 holdout 數字來自期中唯一一次 holdout 執行，只把 Deflated Sharpe 的試驗數換成全部試驗。
-
-```bash
-.venv/Scripts/python run_v2.py              # s21 … s36 全部階段（約數小時；s32 模型比較最久）
-.venv/Scripts/python run_v2.py s36_final    # 只重建期末總表 results/v2/36_headline.md（幾秒，需要期中的快取）
-```
-
-- `s36_final` 讀 `results/cache/05_val_backtest.pkl`、`07_ho_backtest.pkl`（由 `run_all.py --holdout` 產生）與 `results/v2/` 的結果表，
-  不訓練模型、不讀 holdout 價格、不寫研究帳本。
+- 用 repo 內的原始資料重建，總表數字應與報告相同（LightGBM 固定 `random_state = 42`）。
+  步驟 2 已在乾淨的 clone 上驗證：輸出的 `36_headline.md` 與 repo 中的版本完全相同。
+- **關於 holdout：** holdout 已在期中封存並執行過一次。步驟 1 的 `--holdout` 是用同一個凍結的期中模型「重現」那一次執行，
+  會以「reproduction run」為理由附加在 [`results/HOLDOUT_TOUCHED.json`](results/HOLDOUT_TOUCHED.json)，不改任何設定，也不是新模型的評估。
+  期末的所有嘗試都只用驗證期，**沒有任何新模型碰過 holdout**；總表的 holdout 數字來自期中唯一一次執行，只把 DSR 的試驗數換成全部試驗。
 - 重跑 v2 階段會在帳本附加重複列，DSR 的 N 會跟著變大；報告數字以第一次正式執行為準（run_id 記在 `run_log.csv`）。
-- 除錯請加 `V2_DRY=1`：紀錄寫到 `results/cache/v2/`，不進正式帳本。
+  除錯請加 `V2_DRY=1`：紀錄寫到 `results/cache/v2/`，不進正式帳本。
+- 想從頭重新下載資料：`run_all.py --fetch --holdout`（yfinance 約 10 分鐘；FinMind 免費額度約每小時 300 次，下市股約需 2 小時）。
+  新下載的資料可能和快照不同（yfinance 會回溯修正還原價、FinMind 名單會更新），數字因此可能小幅改變。
+- 只想看結果：`results/` 與 `results/v2/` 的表格與圖、`notebooks/07_results.ipynb` 都已附上執行結果，不必重跑。
+  重新執行 notebooks：`.venv/Scripts/python make_notebooks.py`。
+- 報告圖 6.3、7.1 的 PNG（`results/figures/06_rolling_beta.png`、`07_equity_v2.png`）由報告產生程式繪製，該程式隨報告另外繳交、不在 repo。
 
 ## Repo 結構
 
